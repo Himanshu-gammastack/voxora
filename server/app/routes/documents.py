@@ -6,6 +6,7 @@ from fastapi import APIRouter, Depends, HTTPException, UploadFile, File, Form
 from app.database.supabase import supabase
 from app.services.auth import verify_supabase_token
 from app.services.document_processor import extract_pdf_text # type: ignore
+from app.rag.chunker import chunk_pages
 
 router = APIRouter(prefix="/documents", tags=["Documents"])
 
@@ -182,4 +183,119 @@ def extract_document(
         raise HTTPException(
             status_code=500,
             detail=f"Text extraction failed: {str(e)}"
+        )
+
+
+@router.post("/{document_id}/chunk")
+def chunk_document(
+    document_id: str,
+    user: dict = Depends(verify_supabase_token)
+):
+    # Find document
+    result = (
+        supabase.table("documents") # type: ignore
+        .select("*")
+        .eq("id", document_id)
+        .execute()
+    )
+
+    if not result.data:
+        raise HTTPException(
+            status_code=404,
+            detail="Document not found."
+        )
+
+    document = result.data[0]
+
+    # Verify ownership
+    agent_result = (
+        supabase.table("agents") # type: ignore
+        .select("id")
+        .eq("id", document["agent_id"])
+        .eq("owner_id", user["id"])
+        .execute()
+    )
+
+    if not agent_result.data:
+        raise HTTPException(
+            status_code=404,
+            detail="Document not found."
+        )
+
+    if document["file_type"] != "pdf":
+        raise HTTPException(
+            status_code=400,
+            detail="Currently only PDF chunking is supported."
+        )
+
+    try:
+        # Download PDF
+        file_content = supabase.storage.from_( # type: ignore
+            "agent-documents"
+        ).download(document["storage_path"])
+
+        # Extract text
+        extracted = extract_pdf_text(file_content)
+
+
+        # Generate chunks
+        chunks = chunk_pages(
+            extracted["pages"],
+            chunk_size=500,
+            overlap=100
+        )
+        
+        if not chunks:
+            raise HTTPException(
+                status_code=422,
+                detail="No text chunks were generated."
+            )
+        
+        # Prepare records for PostgreSQL
+        chunk_records = []
+        
+        for chunk in chunks:
+            chunk_records.append({
+                "document_id": document_id,
+                "agent_id": document["agent_id"],
+                "chunk_index": chunk["chunk_index"],
+                "page_number": chunk["page_number"],
+                "content": chunk["text"],
+                "token_count": chunk["token_count"]
+            })
+        
+        try:
+            # Remove previous chunks if this document is processed again
+            (
+                supabase.table("document_chunks")  # type: ignore
+                .delete()
+                .eq("document_id", document_id)
+                .execute()
+            )
+        
+            # Save newly generated chunks
+            saved_chunks = (
+                supabase.table("document_chunks") # type: ignore
+                .insert(chunk_records)
+                .execute()
+            )
+        
+            return {
+                "message": "Chunks generated and saved successfully.",
+                "document_id": document_id,
+                "total_chunks": len(saved_chunks.data),
+                "chunks": saved_chunks.data
+            }
+        
+        except Exception as e:
+            raise HTTPException(
+                status_code=500,
+                detail=f"Failed to save chunks: {str(e)}"
+            )
+        
+
+    except Exception as e:
+        raise HTTPException(
+            status_code=500,
+            detail=f"Chunking failed: {str(e)}"
         )
