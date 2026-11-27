@@ -1,0 +1,46 @@
+from fastapi import FastAPI, HTTPException
+from app.database.supabase import supabase
+from fastapi.middleware.cors import CORSMiddleware
+
+app = FastAPI(title="Voxora API")
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["http://localhost:5173"],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+
+@app.get("/")
+async def root():
+    return {
+        "message": "AI Chatbot Builder API is running"
+    }
+
+
+@app.get("/health")
+async def health():
+    return {
+        "status": "healthy"
+    }
+
+
+
+@app.get("/health/supabase")
+def check_supabase():
+    try:
+        buckets = supabase.storage.list_buckets() # type: ignore
+
+        return {
+            "status": "connected",
+            "storage": "accessible",
+            "bucket_count": len(buckets)
+        }
+
+    except Exception as e:
+        raise HTTPException(
+            status_code=500,
+            detail=f"Supabase connection failed: {str(e)}"
+        )
