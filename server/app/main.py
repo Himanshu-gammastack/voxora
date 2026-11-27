@@ -1,3 +1,5 @@
+from fastapi import Depends
+from app.services.auth import verify_supabase_token
 from fastapi import FastAPI, HTTPException
 from app.database.supabase import supabase
 from fastapi.middleware.cors import CORSMiddleware
@@ -26,8 +28,6 @@ async def health():
         "status": "healthy"
     }
 
-
-
 @app.get("/health/supabase")
 def check_supabase():
     try:
@@ -44,3 +44,12 @@ def check_supabase():
             status_code=500,
             detail=f"Supabase connection failed: {str(e)}"
         )
+
+
+@app.get("/auth/test")
+def test_auth(user: dict = Depends(verify_supabase_token)):
+    return {
+        "message": "Authentication successful!",
+        "user_id": user["id"],
+        "email": user["email"]
+    }

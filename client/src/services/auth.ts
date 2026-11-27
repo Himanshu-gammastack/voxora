@@ -42,3 +42,14 @@ export async function getCurrentUser() {
 
   return data.user;
 }
+
+export async function getAccessToken() {
+  const {
+    data: { session },
+    error,
+  } = await supabase.auth.getSession();
+
+  if (error) throw error;
+
+  return session?.access_token ?? null;
+}

@@ -1,7 +1,7 @@
-
 import { useEffect, useState } from "react";
 import { supabase } from "./lib/supabase";
 import { signUp, signIn, signOut } from "./services/auth";
+import { getAccessToken } from "./services/auth";
 
 function App() {
   const [email, setEmail] = useState("");
@@ -10,6 +10,38 @@ function App() {
   const [isSignup, setIsSignup] = useState(false);
   const [message, setMessage] = useState("");
   const [loading, setLoading] = useState(false);
+
+async function testBackendAuth() {
+  try {
+    const token = await getAccessToken();
+
+    if (!token) {
+      throw new Error("No access token found");
+    }
+
+    const response = await fetch(
+      `${import.meta.env.VITE_API_URL}/auth/test`,
+      {
+        headers: {
+          Authorization: `Bearer ${token}`,
+        },
+      }
+    );
+
+    const data = await response.json();
+
+    if (!response.ok) {
+      throw new Error(data.detail || "Authentication failed");
+    }
+
+    console.log(data);
+    alert("Backend authentication successful!");
+  } catch (error) {
+    console.error(error);
+    alert("Authentication failed. Check console.");
+  }
+}
+
 
   useEffect(() => {
     supabase.auth.getUser().then(({ data }) => {
@@ -33,7 +65,7 @@ function App() {
       if (isSignup) {
         await signUp(email, password);
         setMessage(
-          "Account created. Check your email if confirmation is required."
+          "Account created. Check your email if confirmation is required.",
         );
       } else {
         await signIn(email, password);
@@ -57,6 +89,7 @@ function App() {
         <h1>Welcome to Voxora</h1>
         <p>Logged in as: {user.email}</p>
         <button onClick={handleLogout}>Logout</button>
+        <button onClick={testBackendAuth}>Test Backend Authentication</button>
       </div>
     );
   }
@@ -87,9 +120,7 @@ function App() {
       <p>{message}</p>
 
       <button onClick={() => setIsSignup(!isSignup)}>
-        {isSignup
-          ? "Already have an account? Login"
-          : "New to Voxora? Sign up"}
+        {isSignup ? "Already have an account? Login" : "New to Voxora? Sign up"}
       </button>
     </div>
   );
