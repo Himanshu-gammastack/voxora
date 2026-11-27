@@ -4,9 +4,11 @@ from fastapi import FastAPI, HTTPException
 from app.database.supabase import supabase
 from fastapi.middleware.cors import CORSMiddleware
 from app.routes.agents import router as agents_router
+from app.routes.documents import router as documents_router
 
 app = FastAPI(title="Voxora API")
 
+app.include_router(documents_router)
 app.include_router(agents_router)
 
 app.add_middleware(

@@ -1,0 +1,185 @@
+
+import uuid
+from pathlib import Path
+
+from fastapi import APIRouter, Depends, HTTPException, UploadFile, File, Form
+from app.database.supabase import supabase
+from app.services.auth import verify_supabase_token
+from app.services.document_processor import extract_pdf_text # type: ignore
+
+router = APIRouter(prefix="/documents", tags=["Documents"])
+
+MAX_FILE_SIZE = 20 * 1024 * 1024  # 20 MB
+
+ALLOWED_EXTENSIONS = {".pdf", ".txt", ".docx"}
+
+
+@router.post("/upload")
+async def upload_document(
+    agent_id: str = Form(...),
+    file: UploadFile = File(...),
+    user: dict = Depends(verify_supabase_token)
+):
+    # 1. Validate file extension
+    original_name = Path(file.filename or "").name
+    extension = Path(original_name).suffix.lower()
+
+    if extension not in ALLOWED_EXTENSIONS:
+        raise HTTPException(
+            status_code=400,
+            detail="Only PDF, TXT and DOCX files are supported."
+        )
+
+    # 2. Check that the agent belongs to the logged-in user
+    agent_result = (
+        supabase.table("agents") # type: ignore
+        .select("id")
+        .eq("id", agent_id)
+        .eq("owner_id", user["id"])
+        .execute()
+    )
+
+    if not agent_result.data:
+        raise HTTPException(
+            status_code=404,
+            detail="Agent not found."
+        )
+
+    # 3. Read and validate file size
+    content = await file.read()
+
+    if not content:
+        raise HTTPException(status_code=400, detail="File is empty.")
+
+    if len(content) > MAX_FILE_SIZE:
+        raise HTTPException(
+            status_code=400,
+            detail="File size cannot exceed 20 MB."
+        )
+
+    # 4. Generate a unique storage path
+    document_id = str(uuid.uuid4())
+    storage_path = f"{agent_id}/{document_id}/{original_name}"
+
+    try:
+        # 5. Upload the actual file to Supabase Storage
+        supabase.storage.from_("agent-documents").upload( # type: ignore
+            storage_path,
+            content,
+            file_options={
+                "content-type": file.content_type or "application/octet-stream",
+                "upsert": "false"
+            }
+        )
+
+        # 6. Save document metadata in PostgreSQL
+        result = (
+            supabase.table("documents") # type: ignore
+            .insert({
+                "id": document_id,
+                "agent_id": agent_id,
+                "file_name": original_name,
+                "file_type": extension.lstrip("."),
+                "file_size": len(content),
+                "storage_path": storage_path,
+                "processing_status": "pending"
+            })
+            .execute()
+        )
+
+        return {
+            "message": "Document uploaded successfully.",
+            "document": result.data[0]
+        }
+
+    except Exception as e:
+        # Remove uploaded file if metadata insertion fails
+        try:
+            supabase.storage.from_("agent-documents").remove( # type: ignore
+                [storage_path]
+            )
+        except Exception:
+            pass
+
+        raise HTTPException(
+            status_code=500,
+            detail=f"Document upload failed: {str(e)}"
+        )
+
+
+@router.post("/{document_id}/extract")
+def extract_document(
+    document_id: str,
+    user: dict = Depends(verify_supabase_token)
+):
+    # 1. Find document
+    result = (
+        supabase.table("documents") # type: ignore
+        .select("*")
+        .eq("id", document_id)
+        .execute()
+    )
+
+    if not result.data:
+        raise HTTPException(
+            status_code=404,
+            detail="Document not found."
+        )
+
+    document = result.data[0]
+
+    # 2. Verify agent ownership
+    agent_result = (
+        supabase.table("agents") # type: ignore
+        .select("id")
+        .eq("id", document["agent_id"])
+        .eq("owner_id", user["id"])
+        .execute()
+    )
+
+    if not agent_result.data:
+        raise HTTPException(
+            status_code=404,
+            detail="Document not found."
+        )
+
+    if document["file_type"] != "pdf":
+        raise HTTPException(
+            status_code=400,
+            detail="Currently only PDF extraction is supported."
+        )
+
+    try:
+        # 3. Download PDF from Supabase Storage
+        file_content = supabase.storage.from_( # type: ignore
+            "agent-documents"
+        ).download(document["storage_path"])
+
+        # 4. Extract text
+        extracted = extract_pdf_text(file_content)
+
+        if not extracted["text"]:
+            raise HTTPException(
+                status_code=422,
+                detail="No readable text found. This may be a scanned PDF."
+            )
+
+        # 5. Return extraction result for testing
+        return {
+            "message": "Text extracted successfully.",
+            "document_id": document_id,
+            "file_name": document["file_name"],
+            "page_count": extracted["page_count"],
+            "character_count": extracted["character_count"],
+            "text_preview": extracted["text"][:2000],
+            "pages": extracted["pages"]
+        }
+
+    except HTTPException:
+        raise
+
+    except Exception as e:
+        raise HTTPException(
+            status_code=500,
+            detail=f"Text extraction failed: {str(e)}"
+        )
