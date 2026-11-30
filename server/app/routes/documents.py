@@ -8,8 +8,6 @@ from app.services.auth import verify_supabase_token
 from app.services.document_processor import extract_document_text
 from app.rag.chunker import chunk_pages
 from datetime import datetime, timezone
-from app.services.document_processor import extract_document_text
-from app.rag.chunker import chunk_pages
 from app.services.embedding_service import generate_embeddings
 from starlette.concurrency import run_in_threadpool
 
@@ -162,7 +160,7 @@ def extract_document(
         ).download(document["storage_path"]) # type: ignore
 
         # 4. Extract text
-        extracted = extract_pdf_text(file_content) # type: ignore
+        extracted = extract_document_text(file_content, document["file_type"]) # type: ignore
 
         if not extracted["text"]:
             raise HTTPException(
@@ -240,7 +238,7 @@ def chunk_document(
         ).download(document["storage_path"]) # type: ignore
 
         # Extract text
-        extracted = extract_pdf_text(file_content) # type: ignore
+        extracted = extract_document_text(file_content, document["file_type"]) # type: ignore
 
 
         # Generate chunks
