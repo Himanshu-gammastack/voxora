@@ -10,6 +10,8 @@ import {
   processDocument,
 } from "./services/documents";
 
+import PublicChat from "./pages/PublicChat";
+
 import type { AgentDocument } from "./services/documents";
 
 import { publishAgent, unpublishAgent } from "./services/agents";
@@ -200,7 +202,9 @@ function App() {
 
       if (isSignup) {
         await signUp(email, password);
-        toast.success("Account created. Check your email if confirmation is required.");
+        toast.success(
+          "Account created. Check your email if confirmation is required.",
+        );
       } else {
         await signIn(email, password);
         toast.success("Login successful!");
@@ -209,6 +213,22 @@ function App() {
       setMessage(error.message || "Authentication failed.");
     } finally {
       setLoading(false);
+    }
+  }
+
+  async function handleCopyChatLink(agent: Agent) {
+    if (agent.status !== "published") {
+      toast.error("Publish this agent before sharing its link.");
+      return;
+    }
+
+    const chatUrl = `${window.location.origin}/chat/${encodeURIComponent(agent.public_id)}`;
+
+    try {
+      await navigator.clipboard.writeText(chatUrl);
+      toast.success("Chat link copied to clipboard!");
+    } catch {
+      toast.error("Unable to copy link. Please copy it manually.");
     }
   }
 
@@ -261,6 +281,13 @@ function App() {
   ).length;
 
   const firstName = user?.email?.split("@")[0] || "there";
+
+  // Public chat route
+  const chatMatch = window.location.pathname.match(/^\/chat\/([^/]+)\/?$/);
+
+  if (chatMatch) {
+    return <PublicChat publicId={decodeURIComponent(chatMatch[1])} />;
+  }
 
   if (!user) {
     return (
@@ -562,6 +589,19 @@ function App() {
                           onClick={() => handleManageAgent(agent)}
                         >
                           Manage
+                        </button>
+
+                        <button
+                          className="secondary-button"
+                          onClick={() => handleCopyChatLink(agent)}
+                          disabled={agent.status !== "published"}
+                          title={
+                            agent.status !== "published"
+                              ? "Publish this agent before sharing"
+                              : "Copy public chat link"
+                          }
+                        >
+                          ↗ Copy link
                         </button>
 
                         <button
