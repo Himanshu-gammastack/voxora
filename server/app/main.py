@@ -5,11 +5,13 @@ from app.database.supabase import supabase
 from fastapi.middleware.cors import CORSMiddleware
 from app.routes.agents import router as agents_router
 from app.routes.documents import router as documents_router
+from app.routes.public_chat import router as public_chat_router
 
 app = FastAPI(title="Voxora API")
 
 app.include_router(documents_router)
 app.include_router(agents_router)
+app.include_router(public_chat_router)
 
 app.add_middleware(
     CORSMiddleware,
