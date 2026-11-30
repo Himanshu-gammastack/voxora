@@ -1,9 +1,10 @@
-
 import { useEffect, useRef, useState } from "react";
 import { toast, ToastContainer } from "react-toastify";
 import { sendPublicMessage } from "../services/chat";
 import type { PublicChatResponse } from "../services/chat";
 import "../styles/PublicChat.css";
+import ReactMarkdown from "react-markdown";
+import remarkGfm from "remark-gfm";
 
 interface ChatMessage {
   id: number;
@@ -73,8 +74,7 @@ function PublicChat({ publicId }: PublicChatProps) {
         {
           id: Date.now() + 1,
           role: "assistant",
-          content:
-            "Sorry, I couldn't process your question. Please try again.",
+          content: "Sorry, I couldn't process your question. Please try again.",
         },
       ]);
     } finally {
@@ -84,11 +84,7 @@ function PublicChat({ publicId }: PublicChatProps) {
 
   return (
     <main className="public-chat-page">
-      <ToastContainer
-        position="top-right"
-        autoClose={3000}
-        theme="dark"
-      />
+      <ToastContainer position="top-right" autoClose={3000} theme="dark" />
 
       <header className="public-chat-header">
         <div className="public-chat-brand">
@@ -107,24 +103,23 @@ function PublicChat({ publicId }: PublicChatProps) {
           <div className="chat-intro-icon">✦</div>
           <h1>How can I help you?</h1>
           <p>
-            Ask me anything. I'll use the knowledge provided by this
-            workspace to answer your questions.
+            Ask me anything. I'll use the knowledge provided by this workspace
+            to answer your questions.
           </p>
         </div>
 
         <div className="chat-messages">
           {messages.map((message) => (
-            <div
-              key={message.id}
-              className={`chat-message ${message.role}`}
-            >
+            <div key={message.id} className={`chat-message ${message.role}`}>
               {message.role === "assistant" && (
                 <div className="message-avatar">✦</div>
               )}
 
               <div className="message-content">
-                <div className="message-bubble">
-                  {message.content}
+                <div className="message-bubble markdown-content">
+                  <ReactMarkdown remarkPlugins={[remarkGfm]}>
+                    {message.content}
+                  </ReactMarkdown>
                 </div>
 
                 {message.ticketAvailable && message.ticketUrl && (

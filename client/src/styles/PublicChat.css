@@ -130,14 +130,15 @@
   color: #e8e8e8;
   font-size: 14px;
   line-height: 1.7;
-  white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
 
 .user .message-bubble {
   background: #252525;
   border-color: #383838;
+  white-space: pre-wrap;
 }
+
 
 .ticket-link {
   color: #ddd;
@@ -246,6 +247,143 @@
 .public-chat-footer strong {
   color: #bbb;
 }
+
+
+/* Markdown response styling */
+
+.markdown-content {
+  line-height: 1.7;
+  overflow-wrap: anywhere;
+}
+
+.markdown-content > :first-child {
+  margin-top: 0;
+}
+
+.markdown-content > :last-child {
+  margin-bottom: 0;
+}
+
+.markdown-content p {
+  margin: 0 0 12px;
+}
+
+.markdown-content h1,
+.markdown-content h2,
+.markdown-content h3,
+.markdown-content h4 {
+  color: #fff;
+  line-height: 1.4;
+  margin: 18px 0 10px;
+  font-weight: 600;
+}
+
+.markdown-content h1 {
+  font-size: 21px;
+}
+
+.markdown-content h2 {
+  font-size: 18px;
+}
+
+.markdown-content h3 {
+  font-size: 16px;
+}
+
+.markdown-content ul,
+.markdown-content ol {
+  padding-left: 24px;
+  margin: 10px 0 14px;
+}
+
+.markdown-content li {
+  padding-left: 4px;
+  margin-bottom: 6px;
+}
+
+.markdown-content strong {
+  color: #fff;
+  font-weight: 650;
+}
+
+.markdown-content em {
+  color: #ddd;
+}
+
+.markdown-content a {
+  color: #b5caff;
+  text-decoration: underline;
+}
+
+.markdown-content blockquote {
+  margin: 12px 0;
+  padding: 8px 14px;
+  border-left: 3px solid #666;
+  color: #aaa;
+  background: #202020;
+}
+
+.markdown-content code {
+  padding: 2px 6px;
+  border-radius: 5px;
+  background: #292929;
+  color: #ddd;
+  font-family: monospace;
+  font-size: 0.9em;
+}
+
+.markdown-content pre {
+  padding: 14px;
+  margin: 12px 0;
+  overflow-x: auto;
+  border: 1px solid #383838;
+  border-radius: 8px;
+  background: #101010;
+}
+
+.markdown-content pre code {
+  padding: 0;
+  background: transparent;
+  color: #e5e5e5;
+  white-space: pre;
+}
+
+.markdown-content table {
+  display: block;
+  width: 100%;
+  overflow-x: auto;
+  border-collapse: collapse;
+  margin: 14px 0;
+  font-size: 13px;
+}
+
+.markdown-content th,
+.markdown-content td {
+  padding: 9px 12px;
+  border: 1px solid #3a3a3a;
+  text-align: left;
+}
+
+.markdown-content th {
+  background: #292929;
+  color: #fff;
+}
+
+.markdown-content td {
+  background: #1c1c1c;
+}
+
+.markdown-content hr {
+  border: none;
+  border-top: 1px solid #383838;
+  margin: 18px 0;
+}
+
+.markdown-content img {
+  max-width: 100%;
+  border-radius: 8px;
+}
+
 
 @media (max-width: 600px) {
   .public-chat-header {
