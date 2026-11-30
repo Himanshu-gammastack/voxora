@@ -62,3 +62,21 @@ export async function createAgent(agent: {
 
   return data.agent;
 }
+
+export async function publishAgent(agentId: string): Promise<Agent> {
+  const data = await authorizedFetch(
+    `/agents/${agentId}/publish`,
+    { method: "PATCH" }
+  );
+
+  return data.agent;
+}
+
+export async function unpublishAgent(agentId: string): Promise<Agent> {
+  const data = await authorizedFetch(
+    `/agents/${agentId}/unpublish`,
+    { method: "PATCH" }
+  );
+
+  return data.agent;
+}

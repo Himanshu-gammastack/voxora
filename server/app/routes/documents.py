@@ -440,3 +440,43 @@ async def process_document(
             status_code=500,
             detail=f"Document processing failed: {str(e)}"
         )
+
+@router.get("/agent/{agent_id}")
+def get_agent_documents(
+    agent_id: str,
+    user: dict = Depends(verify_supabase_token)
+):
+    # Verify that the agent belongs to the logged-in user
+    agent_result = (
+        supabase.table("agents")
+        .select("id")
+        .eq("id", agent_id)
+        .eq("owner_id", user["id"])
+        .execute()
+    )
+
+    if not agent_result.data:
+        raise HTTPException(
+            status_code=404,
+            detail="Agent not found."
+        )
+
+    try:
+        result = (
+            supabase.table("documents")
+            .select(
+                "id, agent_id, file_name, file_type, file_size, "
+                "processing_status, error_message, created_at, processed_at"
+            )
+            .eq("agent_id", agent_id)
+            .order("created_at", desc=True)
+            .execute()
+        )
+
+        return {"documents": result.data}
+
+    except Exception as e:
+        raise HTTPException(
+            status_code=500,
+            detail=f"Failed to fetch documents: {str(e)}"
+        )

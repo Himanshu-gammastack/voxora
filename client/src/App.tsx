@@ -4,6 +4,15 @@ import { signUp, signIn, signOut } from "./services/auth";
 import { createAgent, getAgents } from "./services/agents";
 import type { Agent } from "./services/agents";
 import "./App.css";
+import {
+  getAgentDocuments,
+  uploadDocument,
+  processDocument,
+} from "./services/documents";
+
+import type { AgentDocument } from "./services/documents";
+
+import { publishAgent, unpublishAgent } from "./services/agents";
 
 function App() {
   const [email, setEmail] = useState("");
@@ -30,6 +39,14 @@ function App() {
   const [chatEnabled, setChatEnabled] = useState(true);
   const [voiceEnabled, setVoiceEnabled] = useState(false);
 
+  const [selectedAgent, setSelectedAgent] = useState<Agent | null>(null);
+
+  const [documents, setDocuments] = useState<AgentDocument[]>([]);
+  const [loadingDocuments, setLoadingDocuments] = useState(false);
+  const [uploadingDocument, setUploadingDocument] = useState(false);
+  const [documentMessage, setDocumentMessage] = useState("");
+  const [updatingAgent, setUpdatingAgent] = useState(false);
+
   useEffect(() => {
     supabase.auth.getUser().then(({ data }) => {
       setUser(data.user);
@@ -52,6 +69,100 @@ function App() {
 
     loadAgents();
   }, [user]);
+
+  async function loadDocuments(agentId: string) {
+    try {
+      setLoadingDocuments(true);
+      const data = await getAgentDocuments(agentId);
+      setDocuments(data);
+    } catch (error: any) {
+      setDocumentMessage(error.message || "Unable to load documents.");
+    } finally {
+      setLoadingDocuments(false);
+    }
+  }
+
+  async function handleManageAgent(agent: Agent) {
+    setSelectedAgent(agent);
+    setDocuments([]);
+    setDocumentMessage("");
+    await loadDocuments(agent.id);
+  }
+
+  async function handleDocumentUpload(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+
+    if (!file || !selectedAgent) return;
+
+    const allowedExtensions = [".pdf", ".txt", ".docx"];
+    const extension = file.name
+      .substring(file.name.lastIndexOf("."))
+      .toLowerCase();
+
+    if (!allowedExtensions.includes(extension)) {
+      setDocumentMessage("Only PDF, TXT and DOCX files are supported.");
+      e.target.value = "";
+      return;
+    }
+
+    if (file.size > 20 * 1024 * 1024) {
+      setDocumentMessage("File size cannot exceed 20 MB.");
+      e.target.value = "";
+      return;
+    }
+
+    try {
+      setUploadingDocument(true);
+      setDocumentMessage("Uploading document...");
+
+      const uploaded = await uploadDocument(selectedAgent.id, file);
+
+      await loadDocuments(selectedAgent.id);
+
+      setDocumentMessage("Document uploaded. Processing...");
+
+      await processDocument(uploaded.id);
+
+      await loadDocuments(selectedAgent.id);
+
+      setDocumentMessage("Document processed successfully.");
+    } catch (error: any) {
+      await loadDocuments(selectedAgent.id);
+      setDocumentMessage(
+        error.message || "Document upload or processing failed.",
+      );
+    } finally {
+      setUploadingDocument(false);
+      e.target.value = "";
+    }
+  }
+
+  async function handleTogglePublish(agent: Agent) {
+    try {
+      setUpdatingAgent(true);
+      setMessage("");
+
+      if (agent.status === "published") {
+        await unpublishAgent(agent.id);
+        setMessage("Agent unpublished successfully.");
+      } else {
+        await publishAgent(agent.id);
+        setMessage("Agent published successfully.");
+      }
+
+      await loadAgents();
+    } catch (error: any) {
+      setMessage(error.message || "Unable to update agent status.");
+    } finally {
+      setUpdatingAgent(false);
+    }
+  }
+
+  function formatFileSize(bytes: number) {
+    if (bytes < 1024) return `${bytes} B`;
+    if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+    return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+  }
 
   async function loadAgents() {
     try {
@@ -426,6 +537,24 @@ function App() {
                           {new Date(agent.created_at).toLocaleDateString()}
                         </span>
                       </div>
+                      <div className="agent-actions">
+                        <button
+                          className="secondary-button"
+                          onClick={() => handleManageAgent(agent)}
+                        >
+                          Manage
+                        </button>
+
+                        <button
+                          className="primary-button"
+                          onClick={() => handleTogglePublish(agent)}
+                          disabled={updatingAgent}
+                        >
+                          {agent.status === "published"
+                            ? "Unpublish"
+                            : "Publish"}
+                        </button>
+                      </div>
                     </article>
                   ),
                 )}
@@ -439,6 +568,139 @@ function App() {
           </footer>
         </div>
       </section>
+
+      {selectedAgent && (
+        <div
+          className="modal-backdrop"
+          onMouseDown={(e) => {
+            if (e.target === e.currentTarget) {
+              setSelectedAgent(null);
+              setDocuments([]);
+              setDocumentMessage("");
+            }
+          }}
+        >
+          <section className="agent-modal document-modal">
+            <div className="modal-heading">
+              <div>
+                <span className="eyebrow">AGENT KNOWLEDGE</span>
+                <h2>{selectedAgent.name}</h2>
+                <p>Manage the documents used by this AI agent.</p>
+              </div>
+
+              <button
+                className="modal-close"
+                onClick={() => {
+                  setSelectedAgent(null);
+                  setDocuments([]);
+                  setDocumentMessage("");
+                }}
+                aria-label="Close"
+              >
+                ×
+              </button>
+            </div>
+
+            <div className="document-upload-area">
+              <div className="document-upload-icon">↑</div>
+              <h3>Add knowledge to your agent</h3>
+              <p>Upload a PDF, TXT or DOCX file. Maximum size: 20 MB.</p>
+
+              <label
+                className={`primary-button upload-button ${
+                  uploadingDocument ? "disabled" : ""
+                }`}
+              >
+                {uploadingDocument
+                  ? "Uploading and processing..."
+                  : "＋ Upload document"}
+
+                <input
+                  type="file"
+                  accept=".pdf,.txt,.docx"
+                  onChange={handleDocumentUpload}
+                  disabled={uploadingDocument}
+                  hidden
+                />
+              </label>
+            </div>
+
+            {documentMessage && (
+              <div className="document-message">{documentMessage}</div>
+            )}
+
+            <div className="document-list-heading">
+              <div>
+                <h3>Knowledge sources</h3>
+                <p>
+                  {documents.length} document{documents.length === 1 ? "" : "s"}
+                </p>
+              </div>
+
+              <button
+                className="subtle-button"
+                onClick={() => loadDocuments(selectedAgent.id)}
+                disabled={loadingDocuments || uploadingDocument}
+              >
+                ↻ Refresh
+              </button>
+            </div>
+
+            {loadingDocuments ? (
+              <div className="loading-state">
+                <div className="loader" />
+                <span>Loading documents...</span>
+              </div>
+            ) : documents.length === 0 ? (
+              <div className="document-empty">
+                <p>No documents uploaded yet.</p>
+                <span>Upload documents to give your agent knowledge.</span>
+              </div>
+            ) : (
+              <div className="document-list">
+                {documents.map((document) => (
+                  <div className="document-item" key={document.id}>
+                    <div className="document-file-icon">▤</div>
+
+                    <div className="document-info">
+                      <strong>{document.file_name}</strong>
+                      <span>
+                        {formatFileSize(document.file_size)} ·{" "}
+                        {new Date(document.created_at).toLocaleDateString()}
+                      </span>
+
+                      {document.error_message && (
+                        <span className="document-error">
+                          {document.error_message}
+                        </span>
+                      )}
+                    </div>
+
+                    <span
+                      className={`document-status ${document.processing_status}`}
+                    >
+                      {document.processing_status}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            <div className="modal-actions">
+              <button
+                className="secondary-button"
+                onClick={() => {
+                  setSelectedAgent(null);
+                  setDocuments([]);
+                  setDocumentMessage("");
+                }}
+              >
+                Close
+              </button>
+            </div>
+          </section>
+        </div>
+      )}
 
       {showForm && (
         <div
