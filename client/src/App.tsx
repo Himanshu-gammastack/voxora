@@ -13,6 +13,8 @@ import {
 import type { AgentDocument } from "./services/documents";
 
 import { publishAgent, unpublishAgent } from "./services/agents";
+import { ToastContainer, toast } from "react-toastify";
+import "react-toastify/dist/ReactToastify.css";
 
 function App() {
   const [email, setEmail] = useState("");
@@ -100,37 +102,51 @@ function App() {
       .toLowerCase();
 
     if (!allowedExtensions.includes(extension)) {
-      setDocumentMessage("Only PDF, TXT and DOCX files are supported.");
+      toast.error("Only PDF, TXT and DOCX files are supported.");
       e.target.value = "";
       return;
     }
 
     if (file.size > 20 * 1024 * 1024) {
-      setDocumentMessage("File size cannot exceed 20 MB.");
+      toast.error("File size cannot exceed 20 MB.");
       e.target.value = "";
       return;
     }
 
+    const toastId = toast.loading("Uploading document...");
+
     try {
       setUploadingDocument(true);
-      setDocumentMessage("Uploading document...");
 
       const uploaded = await uploadDocument(selectedAgent.id, file);
 
       await loadDocuments(selectedAgent.id);
 
-      setDocumentMessage("Document uploaded. Processing...");
+      toast.update(toastId, {
+        render: "Document uploaded. Processing...",
+        type: "info",
+        isLoading: true,
+      });
 
       await processDocument(uploaded.id);
 
       await loadDocuments(selectedAgent.id);
 
-      setDocumentMessage("Document processed successfully.");
+      toast.update(toastId, {
+        render: "Document processed successfully!",
+        type: "success",
+        isLoading: false,
+        autoClose: 3000,
+      });
     } catch (error: any) {
       await loadDocuments(selectedAgent.id);
-      setDocumentMessage(
-        error.message || "Document upload or processing failed.",
-      );
+
+      toast.update(toastId, {
+        render: error.message || "Document processing failed.",
+        type: "error",
+        isLoading: false,
+        autoClose: 4000,
+      });
     } finally {
       setUploadingDocument(false);
       e.target.value = "";
@@ -144,15 +160,15 @@ function App() {
 
       if (agent.status === "published") {
         await unpublishAgent(agent.id);
-        setMessage("Agent unpublished successfully.");
+        toast.success("Agent unpublished successfully!");
       } else {
         await publishAgent(agent.id);
-        setMessage("Agent published successfully.");
+        toast.success("Agent published successfully!");
       }
 
       await loadAgents();
     } catch (error: any) {
-      setMessage(error.message || "Unable to update agent status.");
+      toast.error(error.message || "Unable to update agent status.");
     } finally {
       setUpdatingAgent(false);
     }
@@ -170,7 +186,7 @@ function App() {
       const data = await getAgents();
       setAgents(data);
     } catch (error: any) {
-      setMessage(error.message || "Unable to load agents.");
+      toast.error(error.message || "Unable to load agents.");
     } finally {
       setLoadingAgents(false);
     }
@@ -181,16 +197,13 @@ function App() {
 
     try {
       setLoading(true);
-      setMessage("");
 
       if (isSignup) {
         await signUp(email, password);
-        setMessage(
-          "Account created. Check your email if confirmation is required.",
-        );
+        toast.success("Account created. Check your email if confirmation is required.");
       } else {
         await signIn(email, password);
-        setMessage("Login successful!");
+        toast.success("Login successful!");
       }
     } catch (error: any) {
       setMessage(error.message || "Authentication failed.");
@@ -222,9 +235,9 @@ function App() {
       setShowForm(false);
 
       await loadAgents();
-      setMessage("Agent created successfully.");
+      toast.success("Agent created successfully!");
     } catch (error: any) {
-      setMessage(error.message || "Unable to create agent.");
+      toast.error(error.message || "Unable to create agent.");
     } finally {
       setLoading(false);
     }
@@ -324,6 +337,15 @@ function App() {
 
   return (
     <main className="app-shell">
+      <ToastContainer
+        position="top-right"
+        autoClose={3000}
+        hideProgressBar={false}
+        newestOnTop
+        closeOnClick
+        pauseOnHover
+        theme="dark"
+      />
       <aside className="sidebar">
         <div className="sidebar-brand">
           <img src="/logo.png" alt="Voxora" className="brand-logo" />
@@ -389,11 +411,8 @@ function App() {
         </header>
 
         <div className="page-content">
-          {message && (
-            <div className="toast-message">
-              <span>{message}</span>
-              <button onClick={() => setMessage("")}>×</button>
-            </div>
+          {documentMessage && (
+            <div className="document-message">{documentMessage}</div>
           )}
 
           <div className="page-heading">

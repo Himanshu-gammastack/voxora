@@ -44,6 +44,7 @@
 .sidebar-brand {
   display: flex;
   align-items: center;
+  justify-content: center;
   gap: 11px;
   padding: 0 8px;
   margin-bottom: 60px;
@@ -1302,6 +1303,28 @@
 .document-empty span {
   color: #888;
   font-size: 12px;
+}
+
+.Toastify__toast {
+  background: #171717 !important;
+  border: 1px solid #303030;
+  border-radius: 10px !important;
+  color: #f5f5f5 !important;
+  font-family: inherit;
+  font-size: 13px;
+  min-height: 56px;
+}
+
+.Toastify__toast-body {
+  padding: 4px;
+}
+
+.Toastify__progress-bar {
+  background: #ffffff !important;
+}
+
+.Toastify__close-button {
+  color: #aaa !important;
 }
 
 /* =========================
