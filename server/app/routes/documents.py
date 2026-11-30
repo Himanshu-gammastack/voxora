@@ -10,6 +10,8 @@ from app.rag.chunker import chunk_pages
 from datetime import datetime, timezone
 from app.services.document_processor import extract_document_text
 from app.rag.chunker import chunk_pages
+from app.services.embedding_service import generate_embeddings
+from starlette.concurrency import run_in_threadpool
 
 router = APIRouter(prefix="/documents", tags=["Documents"])
 
@@ -305,7 +307,7 @@ def chunk_document(
 
 
 @router.post("/{document_id}/process")
-def process_document(
+async def process_document(
     document_id: str,
     user: dict = Depends(verify_supabase_token)
 ):
@@ -357,21 +359,32 @@ def process_document(
             file_content,
             document["file_type"] # type: ignore
         )
-        # Generate chunks from extracted pages
+        # Generate chunks and embedd it
+        # Step 1: Generate chunks
         chunks = chunk_pages(extracted["pages"])
 
-        # Prepare chunk records for Supabase
-        chunk_records = [
-            {
+        # Step 2: Extract chunk text
+        chunk_texts = [chunk["text"] for chunk in chunks]
+
+        # Step 3: Generate embeddings
+        embeddings = await run_in_threadpool(
+            generate_embeddings,
+            chunk_texts
+        )
+
+        # Step 4: Combine chunk data and embeddings
+        chunk_records = []
+
+        for chunk, embedding in zip(chunks, embeddings):
+            chunk_records.append({
                 "document_id": document_id,
                 "agent_id": document["agent_id"], # type: ignore
                 "chunk_index": chunk["chunk_index"],
                 "page_number": chunk["page_number"],
                 "content": chunk["text"],
                 "token_count": chunk["token_count"],
-            }
-            for chunk in chunks
-        ]
+                "embedding": embedding
+            })
         # 6. Remove previous chunks for this document
         supabase.table("document_chunks") \
             .delete() \

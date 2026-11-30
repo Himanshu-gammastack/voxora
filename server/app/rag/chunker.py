@@ -7,8 +7,8 @@ encoding = tiktoken.get_encoding("cl100k_base")
 
 def chunk_pages(
     pages: list[dict],
-    chunk_size: int = 500,
-    overlap: int = 100
+    chunk_size: int = 400,
+    overlap: int = 80
 ) -> list[dict]:
 
     if chunk_size <= 0 or overlap < 0 or overlap >= chunk_size:
