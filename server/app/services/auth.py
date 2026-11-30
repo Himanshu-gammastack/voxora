@@ -25,7 +25,6 @@ def verify_supabase_token(
     credentials: HTTPAuthorizationCredentials = Depends(security)
 ):
     token = credentials.credentials
-    inspect_token_issuer(token)
 
     try:
         signing_key = jwks_client.get_signing_key_from_jwt(token)
@@ -39,12 +38,8 @@ def verify_supabase_token(
         )
 
         user_id = payload.get("sub")
-
         if not user_id:
-            raise HTTPException(
-                status_code=401,
-                detail="Invalid user token"
-            )
+            raise HTTPException(status_code=401, detail="Invalid user token")
 
         return {
             "id": user_id,
@@ -52,22 +47,7 @@ def verify_supabase_token(
         }
 
     except PyJWTError as e:
-        print("JWT ERROR TYPE:", type(e).__name__)
-        print("JWT ERROR DETAILS:", str(e))
-
         raise HTTPException(
             status_code=401,
             detail=f"JWT verification failed: {type(e).__name__}"
         )
-def inspect_token_issuer(token: str):
-    payload = jwt.decode(
-        token,
-        options={
-            "verify_signature": False,
-            "verify_exp": False,
-            "verify_aud": False,
-        }
-    )
-
-    print("TOKEN ISSUER:", payload.get("iss"))
-    print("EXPECTED ISSUER:", f"{SUPABASE_URL}/auth/v1")

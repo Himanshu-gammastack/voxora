@@ -5,7 +5,10 @@ from pathlib import Path
 from fastapi import APIRouter, Depends, HTTPException, UploadFile, File, Form
 from app.database.supabase import supabase
 from app.services.auth import verify_supabase_token
-from app.services.document_processor import extract_pdf_text # type: ignore
+from app.services.document_processor import extract_document_text
+from app.rag.chunker import chunk_pages
+from datetime import datetime, timezone
+from app.services.document_processor import extract_document_text
 from app.rag.chunker import chunk_pages
 
 router = APIRouter(prefix="/documents", tags=["Documents"])
@@ -121,7 +124,7 @@ def extract_document(
         .execute()
     )
 
-    if not result.data:
+    if result.data == None:
         raise HTTPException(
             status_code=404,
             detail="Document not found."
@@ -133,7 +136,7 @@ def extract_document(
     agent_result = (
         supabase.table("agents") # type: ignore
         .select("id")
-        .eq("id", document["agent_id"])
+        .eq("id", document["agent_id"]) # type: ignore
         .eq("owner_id", user["id"])
         .execute()
     )
@@ -144,7 +147,7 @@ def extract_document(
             detail="Document not found."
         )
 
-    if document["file_type"] != "pdf":
+    if document["file_type"] != "pdf": # type: ignore
         raise HTTPException(
             status_code=400,
             detail="Currently only PDF extraction is supported."
@@ -152,12 +155,12 @@ def extract_document(
 
     try:
         # 3. Download PDF from Supabase Storage
-        file_content = supabase.storage.from_( # type: ignore
+        file_content = supabase.storage.from_(
             "agent-documents"
-        ).download(document["storage_path"])
+        ).download(document["storage_path"]) # type: ignore
 
         # 4. Extract text
-        extracted = extract_pdf_text(file_content)
+        extracted = extract_pdf_text(file_content) # type: ignore
 
         if not extracted["text"]:
             raise HTTPException(
@@ -169,7 +172,7 @@ def extract_document(
         return {
             "message": "Text extracted successfully.",
             "document_id": document_id,
-            "file_name": document["file_name"],
+            "file_name": document["file_name"], # type: ignore
             "page_count": extracted["page_count"],
             "character_count": extracted["character_count"],
             "text_preview": extracted["text"][:2000],
@@ -211,7 +214,7 @@ def chunk_document(
     agent_result = (
         supabase.table("agents") # type: ignore
         .select("id")
-        .eq("id", document["agent_id"])
+        .eq("id", document["agent_id"]) # type: ignore
         .eq("owner_id", user["id"])
         .execute()
     )
@@ -222,7 +225,7 @@ def chunk_document(
             detail="Document not found."
         )
 
-    if document["file_type"] != "pdf":
+    if document["file_type"] != "pdf": # type: ignore
         raise HTTPException(
             status_code=400,
             detail="Currently only PDF chunking is supported."
@@ -232,10 +235,10 @@ def chunk_document(
         # Download PDF
         file_content = supabase.storage.from_( # type: ignore
             "agent-documents"
-        ).download(document["storage_path"])
+        ).download(document["storage_path"]) # type: ignore
 
         # Extract text
-        extracted = extract_pdf_text(file_content)
+        extracted = extract_pdf_text(file_content) # type: ignore
 
 
         # Generate chunks
@@ -257,7 +260,7 @@ def chunk_document(
         for chunk in chunks:
             chunk_records.append({
                 "document_id": document_id,
-                "agent_id": document["agent_id"],
+                "agent_id": document["agent_id"], # type: ignore
                 "chunk_index": chunk["chunk_index"],
                 "page_number": chunk["page_number"],
                 "content": chunk["text"],
@@ -298,4 +301,131 @@ def chunk_document(
         raise HTTPException(
             status_code=500,
             detail=f"Chunking failed: {str(e)}"
+        )
+
+
+@router.post("/{document_id}/process")
+def process_document(
+    document_id: str,
+    user: dict = Depends(verify_supabase_token)
+):
+    # 1. Find the document
+    result = (
+        supabase.table("documents")
+        .select("*")
+        .eq("id", document_id)
+        .execute()
+    )
+
+    if not result.data:
+        raise HTTPException(
+            status_code=404,
+            detail="Document not found."
+        )
+
+    document = result.data[0]
+
+    # 2. Verify ownership through the agent
+    agent_result = (
+        supabase.table("agents")
+        .select("id")
+        .eq("id", document["agent_id"]) # type: ignore
+        .eq("owner_id", user["id"])
+        .execute()
+    )
+
+    if not agent_result.data:
+        raise HTTPException(
+            status_code=404,
+            detail="Document not found."
+        )
+
+    # 3. Mark document as processing
+    supabase.table("documents").update({
+        "processing_status": "processing",
+        "error_message": None
+    }).eq("id", document_id).execute()
+
+    try:
+        # 4. Download original file
+        file_content = supabase.storage.from_(
+            "agent-documents"
+        ).download(document["storage_path"]) # type: ignore
+
+        # 5. Extract according to file type
+        extracted = extract_document_text(
+            file_content,
+            document["file_type"] # type: ignore
+        )
+        # Generate chunks from extracted pages
+        chunks = chunk_pages(extracted["pages"])
+
+        # Prepare chunk records for Supabase
+        chunk_records = [
+            {
+                "document_id": document_id,
+                "agent_id": document["agent_id"], # type: ignore
+                "chunk_index": chunk["chunk_index"],
+                "page_number": chunk["page_number"],
+                "content": chunk["text"],
+                "token_count": chunk["token_count"],
+            }
+            for chunk in chunks
+        ]
+        # 6. Remove previous chunks for this document
+        supabase.table("document_chunks") \
+            .delete() \
+            .eq("document_id", document_id) \
+            .execute()
+
+        # Insert newly generated chunks
+        if chunk_records:
+            supabase.table("document_chunks") \
+                .insert(chunk_records) \
+                .execute()
+
+        # 7. Save extracted content
+        updated = (
+            supabase.table("documents")
+            .update({
+                "extracted_text": extracted["text"],
+                "extracted_pages": extracted["pages"],
+                "extraction_method": extracted["extraction_method"],
+                "page_count": extracted["page_count"],
+                "processed_at": datetime.now(
+                    timezone.utc
+                ).isoformat(),
+                "processing_status": "completed",
+                "error_message": None
+            })
+            .eq("id", document_id)
+            .execute()
+        )
+
+        return {
+            "message": "Document processed and chunks generated successfully",
+            "document": updated.data[0],
+            "character_count": extracted["character_count"],
+            "page_count": extracted["page_count"],
+            "extraction_method": extracted["extraction_method"],
+            "text_preview": extracted["text"][:2000],
+            "chunk_count": len(chunks),
+        }
+
+    except Exception as e:
+        # 8. Record processing failure
+        supabase.table("documents").update({
+            "processing_status": "failed",
+            "error_message": str(e)
+        }).eq("id", document_id).execute()
+
+        if isinstance(e, ValueError):
+            raise HTTPException(
+                status_code=422,
+                detail=str(e)
+            )
+
+        raise HTTPException(
+            status_code=500,
+            detail=f"Document processing failed: {str(e)}"
         )
