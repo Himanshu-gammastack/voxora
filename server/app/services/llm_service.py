@@ -13,6 +13,7 @@ if not GROQ_API_KEY:
 
 client = AsyncGroq(api_key=GROQ_API_KEY)
 
+support_url = os.getenv("TICKET_RAISE_URL")
 
 async def generate_answer(
     question: str,
@@ -21,15 +22,11 @@ async def generate_answer(
 ):
     # No relevant context: offer ticket creation
     if not retrieved_chunks:
-        return {
-            "answer": (
-                "I couldn't find relevant information in the provided "
-                "documents to answer your question."
-            ),
-            "sources": [],
-            "ticket_available": True,
-            "ticket_url": "http://localhost:5173/ticket"
-        }
+        system_prompt += (
+            f"\n\nThere is no relevant data present for this question. "
+            f"If no contact, support URL, or email is provided, return {support_url} "
+            f"so the user can raise a ticket regarding their question."
+        )
 
     context_parts = []
     sources = []
