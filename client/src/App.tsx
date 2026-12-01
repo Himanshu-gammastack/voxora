@@ -52,6 +52,7 @@ function App() {
   const [uploadingDocument, setUploadingDocument] = useState(false);
   const [documentMessage, setDocumentMessage] = useState("");
   const [updatingAgent, setUpdatingAgent] = useState(false);
+  const [openMenuId, setOpenMenuId] = useState(null);
 
   const voiceEnabledAgents = agents.filter((agent) => agent.voice_enabled);
 
@@ -88,6 +89,16 @@ function App() {
 
     loadAgents();
   }, [user]);
+
+  useEffect(() => {
+    const handleClickOutside = (e) => {
+      if (!e.target.closest(".card-menu-wrapper")) {
+        setOpenMenuId(null);
+      }
+    };
+    document.addEventListener("click", handleClickOutside);
+    return () => document.removeEventListener("click", handleClickOutside);
+  }, []);
 
   useEffect(() => {
     if (
@@ -253,6 +264,24 @@ function App() {
       toast.success("Chat link copied to clipboard!");
     } catch {
       toast.error("Unable to copy link. Please copy it manually.");
+    }
+  }
+
+  async function handleCopyEmbedCode(agent: Agent) {
+    if (agent.status !== "published") {
+      toast.error("Publish this agent before embedding it.");
+      return;
+    }
+
+    const scriptUrl = `${window.location.origin}/voxora.js`;
+
+    const embedCode = `<script src="${scriptUrl}" data-agent-id="${agent.public_id}" async></script>`;
+
+    try {
+      await navigator.clipboard.writeText(embedCode);
+      toast.success("Embed code copied!");
+    } catch {
+      toast.error("Unable to copy embed code.");
     }
   }
 
@@ -578,6 +607,8 @@ function App() {
                   )}
                 </div>
 
+                {/* Add state in your parent component: const [openMenuId, setOpenMenuId] = useState(null); */}
+
                 {loadingAgents ? (
                   <div className="loading-state">
                     <div className="loader" />
@@ -603,72 +634,113 @@ function App() {
                     {(activeView === "overview"
                       ? agents.slice(0, 3)
                       : agents
-                    ).map((agent) => (
-                      <article className="agent-card" key={agent.id}>
-                        <div className="agent-card-top">
-                          <div className="agent-symbol">◈</div>
-                          <span
-                            className={`status-pill ${
-                              agent.status === "published"
-                                ? "published"
-                                : "draft"
-                            }`}
-                          >
-                            <span />
-                            {agent.status}
-                          </span>
-                        </div>
+                    ).map((agent) => {
+                      const isPublished = agent.status === "published";
+                      const isMenuOpen = openMenuId === agent.id;
 
-                        <h3>{agent.name}</h3>
-                        <p className="agent-description">
-                          {agent.description || "No description provided."}
-                        </p>
+                      return (
+                        <article className="agent-card" key={agent.id}>
+                          <div className="agent-card-top">
+                            <div className="agent-symbol">◈</div>
+                            <div className="agent-card-top-right">
+                              <span
+                                className={`status-pill ${isPublished ? "published" : "draft"}`}
+                              >
+                                <span />
+                                {agent.status}
+                              </span>
 
-                        <div className="agent-card-footer">
-                          <div className="agent-modes">
-                            {agent.chat_enabled && <span>Chat</span>}
-                            {agent.voice_enabled && <span>Voice</span>}
-                            {!agent.chat_enabled && !agent.voice_enabled && (
-                              <span>No modes enabled</span>
-                            )}
+                              {/* Overflow menu moved to top-right */}
+                              <div className="card-menu-wrapper">
+                                <button
+                                  type="button"
+                                  className="icon-button"
+                                  aria-label="More actions"
+                                  onClick={() =>
+                                    setOpenMenuId(isMenuOpen ? null : agent.id)
+                                  }
+                                >
+                                  ⋯
+                                </button>
+
+                                {isMenuOpen && (
+                                  <div className="card-dropdown">
+                                    <button
+                                      type="button"
+                                      disabled={!isPublished}
+                                      title={
+                                        !isPublished
+                                          ? "Publish this agent before sharing"
+                                          : ""
+                                      }
+                                      onClick={() => {
+                                        handleCopyChatLink(agent);
+                                        setOpenMenuId(null);
+                                      }}
+                                    >
+                                      ↗ Copy chat link
+                                    </button>
+
+                                    <button
+                                      type="button"
+                                      disabled={!isPublished}
+                                      title={
+                                        !isPublished
+                                          ? "Publish this agent before embedding"
+                                          : ""
+                                      }
+                                      onClick={() => {
+                                        handleCopyEmbedCode(agent);
+                                        setOpenMenuId(null);
+                                      }}
+                                    >
+                                      {"</>"} Copy embed tag
+                                    </button>
+
+                                  </div>
+                                )}
+                              </div>
+                            </div>
                           </div>
-                          <span className="agent-date">
-                            {new Date(agent.created_at).toLocaleDateString()}
-                          </span>
-                        </div>
-                        <div className="agent-actions">
-                          <button
-                            className="secondary-button"
-                            onClick={() => handleManageAgent(agent)}
-                          >
-                            Manage
-                          </button>
 
-                          <button
-                            className="secondary-button"
-                            onClick={() => handleCopyChatLink(agent)}
-                            disabled={agent.status !== "published"}
-                            title={
-                              agent.status !== "published"
-                                ? "Publish this agent before sharing"
-                                : "Copy public chat link"
-                            }
-                          >
-                            ↗ Copy link
-                          </button>
+                          <h3>{agent.name}</h3>
+                          <p className="agent-description">
+                            {agent.description || "No description provided."}
+                          </p>
 
-                          <button
-                            className="primary-button"
-                            onClick={() => handleTogglePublish(agent)}
-                            disabled={updatingAgent}
-                          >
-                            {agent.status === "published"
-                              ? "Unpublish"
-                              : "Publish"}
-                          </button>
-                        </div>
-                      </article>
-                    ))}
+                          <div className="agent-card-footer">
+                            <div className="agent-modes">
+                              {agent.chat_enabled && <span>Chat</span>}
+                              {agent.voice_enabled && <span>Voice</span>}
+                              {!agent.chat_enabled && !agent.voice_enabled && (
+                                <span>No modes enabled</span>
+                              )}
+                            </div>
+                            <span className="agent-date">
+                              {new Date(agent.created_at).toLocaleDateString()}
+                            </span>
+                          </div>
+
+                          {/* Clean 2-button footer */}
+                          <div className="agent-actions">
+                            <button
+                              className="primary-button"
+                              onClick={() => handleManageAgent(agent)}
+                            >
+                              Manage
+                            </button>
+
+                            <button
+                              className="secondary-button"
+                              onClick={() => handleTogglePublish(agent)}
+                              disabled={updatingAgent}
+                            >
+                              {isPublished ? "Unpublish" : "Publish"}
+                            </button>
+                          </div>
+                        </article>
+                      );
+                    })}
                   </div>
                 )}
               </section>
