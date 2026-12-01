@@ -3,6 +3,7 @@ import { supabase } from "./lib/supabase";
 import { signUp, signIn, signOut } from "./services/auth";
 import { createAgent, getAgents } from "./services/agents";
 import type { Agent } from "./services/agents";
+import VoiceRecorder from "./components/VoiceRecorder";
 import "./App.css";
 import {
   getAgentDocuments,
@@ -31,7 +32,8 @@ function App() {
   const [loadingAgents, setLoadingAgents] = useState(false);
 
   const [showForm, setShowForm] = useState(false);
-  const [activeView, setActiveView] = useState<"overview" | "agents">(
+  const [selectedAgentId, setSelectedAgentId] = useState("");
+  const [activeView, setActiveView] = useState<"overview" | "agents" | "voice">(
     "overview",
   );
 
@@ -50,6 +52,19 @@ function App() {
   const [uploadingDocument, setUploadingDocument] = useState(false);
   const [documentMessage, setDocumentMessage] = useState("");
   const [updatingAgent, setUpdatingAgent] = useState(false);
+
+  const voiceEnabledAgents = agents.filter((agent) => agent.voice_enabled);
+
+  useEffect(() => {
+    if (
+      voiceEnabledAgents.length > 0 &&
+      !voiceEnabledAgents.some((agent) => agent.id === selectedAgentId)
+    ) {
+      setSelectedAgentId(voiceEnabledAgents[0].id);
+    } else if (voiceEnabledAgents.length === 0) {
+      setSelectedAgentId("");
+    }
+  }, [voiceEnabledAgents, selectedAgentId]);
 
   useEffect(() => {
     supabase.auth.getUser().then(({ data }) => {
@@ -73,6 +88,15 @@ function App() {
 
     loadAgents();
   }, [user]);
+
+  useEffect(() => {
+    if (
+      agents.length > 0 &&
+      !agents.some((agent) => agent.id === selectedAgentId)
+    ) {
+      setSelectedAgentId(agents[0].id);
+    }
+  }, [agents, selectedAgentId]);
 
   async function loadDocuments(agentId: string) {
     try {
@@ -398,6 +422,13 @@ function App() {
             My agents
             <span className="nav-count">{agents.length}</span>
           </button>
+          <button
+            className={`nav-item ${activeView === "voice" ? "active" : ""}`}
+            onClick={() => setActiveView("voice")}
+          >
+            <span className="nav-icon">🎙️</span>
+            <span>Voice Agent</span>
+          </button>
         </div>
 
         <div className="sidebar-bottom">
@@ -422,7 +453,11 @@ function App() {
             <span>Workspace</span>
             <span className="breadcrumb-divider">/</span>
             <strong>
-              {activeView === "overview" ? "Overview" : "My agents"}
+              {activeView === "overview"
+                ? "Overview"
+                : activeView === "agents"
+                  ? "My agents"
+                  : "Voice Agent"}
             </strong>
           </div>
 
@@ -438,188 +473,207 @@ function App() {
         </header>
 
         <div className="page-content">
-          {documentMessage && (
-            <div className="document-message">{documentMessage}</div>
-          )}
-
-          <div className="page-heading">
-            <div>
-              <span className="eyebrow">
-                {activeView === "overview"
-                  ? "WORKSPACE OVERVIEW"
-                  : "YOUR WORKSPACE"}
-              </span>
-              <h1>
-                {activeView === "overview"
-                  ? `Welcome back, ${firstName}.`
-                  : "My agents"}
-              </h1>
-              <p>
-                {activeView === "overview"
-                  ? "Manage your AI agents and knowledge sources from one place."
-                  : "Create and manage your knowledge-powered AI agents."}
-              </p>
-            </div>
-
-            <button
-              className="primary-button create-button"
-              onClick={() => setShowForm(true)}
-            >
-              <span>＋</span> Create agent
-            </button>
-          </div>
-
-          {activeView === "overview" && (
-            <section className="stats-grid">
-              <div className="stat-card">
-                <div className="stat-top">
-                  <span>Total agents</span>
-                  <span className="stat-icon">◈</span>
-                </div>
-                <strong>{agents.length.toString().padStart(2, "0")}</strong>
-                <span className="stat-caption">Created in your workspace</span>
-              </div>
-
-              <div className="stat-card">
-                <div className="stat-top">
-                  <span>Published</span>
-                  <span className="stat-icon">↗</span>
-                </div>
-                <strong>{publishedAgents.toString().padStart(2, "0")}</strong>
-                <span className="stat-caption">Available to your users</span>
-              </div>
-
-              <div className="stat-card">
-                <div className="stat-top">
-                  <span>Drafts</span>
-                  <span className="stat-icon">◷</span>
-                </div>
-                <strong>{draftAgents.toString().padStart(2, "0")}</strong>
-                <span className="stat-caption">Still being configured</span>
-              </div>
-            </section>
-          )}
-
-          <section className="agents-section">
-            <div className="section-heading">
-              <div>
-                <h2>
-                  {activeView === "overview" ? "Your agents" : "All agents"}
-                </h2>
-                <p>
-                  {activeView === "overview"
-                    ? "A quick look at the agents in your workspace."
-                    : `${agents.length} agent${agents.length === 1 ? "" : "s"} in your workspace.`}
-                </p>
-              </div>
-
-              {agents.length > 0 && (
-                <button
-                  className="subtle-button"
-                  onClick={() =>
-                    setActiveView(
-                      activeView === "overview" ? "agents" : "overview",
-                    )
-                  }
-                >
-                  {activeView === "overview"
-                    ? "View all agents →"
-                    : "Back to overview"}
-                </button>
+          {activeView === "voice" ? (
+            <VoiceRecorder
+              agents={voiceEnabledAgents}
+              selectedAgentId={selectedAgentId}
+              onAgentChange={setSelectedAgentId}
+            />
+          ) : (
+            <>
+              {documentMessage && (
+                <div className="document-message">{documentMessage}</div>
               )}
-            </div>
 
-            {loadingAgents ? (
-              <div className="loading-state">
-                <div className="loader" />
-                <span>Loading your agents...</span>
-              </div>
-            ) : agents.length === 0 ? (
-              <div className="empty-state">
-                <div className="empty-icon">◈</div>
-                <h3>Your workspace starts here</h3>
-                <p>
-                  Create your first AI agent and connect it to your own
-                  knowledge.
-                </p>
+              <div className="page-heading">
+                <div>
+                  <span className="eyebrow">
+                    {activeView === "overview"
+                      ? "WORKSPACE OVERVIEW"
+                      : "YOUR WORKSPACE"}
+                  </span>
+                  <h1>
+                    {activeView === "overview"
+                      ? `Welcome back, ${firstName}.`
+                      : "My agents"}
+                  </h1>
+                  <p>
+                    {activeView === "overview"
+                      ? "Manage your AI agents and knowledge sources from one place."
+                      : "Create and manage your knowledge-powered AI agents."}
+                  </p>
+                </div>
+
                 <button
-                  className="primary-button"
+                  className="primary-button create-button"
                   onClick={() => setShowForm(true)}
                 >
-                  ＋ Create your first agent
+                  <span>＋</span> Create agent
                 </button>
               </div>
-            ) : (
-              <div className="agent-grid">
-                {(activeView === "overview" ? agents.slice(0, 3) : agents).map(
-                  (agent) => (
-                    <article className="agent-card" key={agent.id}>
-                      <div className="agent-card-top">
-                        <div className="agent-symbol">◈</div>
-                        <span
-                          className={`status-pill ${
-                            agent.status === "published" ? "published" : "draft"
-                          }`}
-                        >
-                          <span />
-                          {agent.status}
-                        </span>
-                      </div>
 
-                      <h3>{agent.name}</h3>
-                      <p className="agent-description">
-                        {agent.description || "No description provided."}
-                      </p>
+              {activeView === "overview" && (
+                <section className="stats-grid">
+                  <div className="stat-card">
+                    <div className="stat-top">
+                      <span>Total agents</span>
+                      <span className="stat-icon">◈</span>
+                    </div>
+                    <strong>{agents.length.toString().padStart(2, "0")}</strong>
+                    <span className="stat-caption">
+                      Created in your workspace
+                    </span>
+                  </div>
 
-                      <div className="agent-card-footer">
-                        <div className="agent-modes">
-                          {agent.chat_enabled && <span>Chat</span>}
-                          {agent.voice_enabled && <span>Voice</span>}
-                          {!agent.chat_enabled && !agent.voice_enabled && (
-                            <span>No modes enabled</span>
-                          )}
+                  <div className="stat-card">
+                    <div className="stat-top">
+                      <span>Published</span>
+                      <span className="stat-icon">↗</span>
+                    </div>
+                    <strong>
+                      {publishedAgents.toString().padStart(2, "0")}
+                    </strong>
+                    <span className="stat-caption">
+                      Available to your users
+                    </span>
+                  </div>
+
+                  <div className="stat-card">
+                    <div className="stat-top">
+                      <span>Drafts</span>
+                      <span className="stat-icon">◷</span>
+                    </div>
+                    <strong>{draftAgents.toString().padStart(2, "0")}</strong>
+                    <span className="stat-caption">Still being configured</span>
+                  </div>
+                </section>
+              )}
+
+              <section className="agents-section">
+                <div className="section-heading">
+                  <div>
+                    <h2>
+                      {activeView === "overview" ? "Your agents" : "All agents"}
+                    </h2>
+                    <p>
+                      {activeView === "overview"
+                        ? "A quick look at the agents in your workspace."
+                        : `${agents.length} agent${agents.length === 1 ? "" : "s"} in your workspace.`}
+                    </p>
+                  </div>
+
+                  {agents.length > 0 && (
+                    <button
+                      className="subtle-button"
+                      onClick={() =>
+                        setActiveView(
+                          activeView === "overview" ? "agents" : "overview",
+                        )
+                      }
+                    >
+                      {activeView === "overview"
+                        ? "View all agents →"
+                        : "Back to overview"}
+                    </button>
+                  )}
+                </div>
+
+                {loadingAgents ? (
+                  <div className="loading-state">
+                    <div className="loader" />
+                    <span>Loading your agents...</span>
+                  </div>
+                ) : agents.length === 0 ? (
+                  <div className="empty-state">
+                    <div className="empty-icon">◈</div>
+                    <h3>Your workspace starts here</h3>
+                    <p>
+                      Create your first AI agent and connect it to your own
+                      knowledge.
+                    </p>
+                    <button
+                      className="primary-button"
+                      onClick={() => setShowForm(true)}
+                    >
+                      ＋ Create your first agent
+                    </button>
+                  </div>
+                ) : (
+                  <div className="agent-grid">
+                    {(activeView === "overview"
+                      ? agents.slice(0, 3)
+                      : agents
+                    ).map((agent) => (
+                      <article className="agent-card" key={agent.id}>
+                        <div className="agent-card-top">
+                          <div className="agent-symbol">◈</div>
+                          <span
+                            className={`status-pill ${
+                              agent.status === "published"
+                                ? "published"
+                                : "draft"
+                            }`}
+                          >
+                            <span />
+                            {agent.status}
+                          </span>
                         </div>
-                        <span className="agent-date">
-                          {new Date(agent.created_at).toLocaleDateString()}
-                        </span>
-                      </div>
-                      <div className="agent-actions">
-                        <button
-                          className="secondary-button"
-                          onClick={() => handleManageAgent(agent)}
-                        >
-                          Manage
-                        </button>
 
-                        <button
-                          className="secondary-button"
-                          onClick={() => handleCopyChatLink(agent)}
-                          disabled={agent.status !== "published"}
-                          title={
-                            agent.status !== "published"
-                              ? "Publish this agent before sharing"
-                              : "Copy public chat link"
-                          }
-                        >
-                          ↗ Copy link
-                        </button>
+                        <h3>{agent.name}</h3>
+                        <p className="agent-description">
+                          {agent.description || "No description provided."}
+                        </p>
 
-                        <button
-                          className="primary-button"
-                          onClick={() => handleTogglePublish(agent)}
-                          disabled={updatingAgent}
-                        >
-                          {agent.status === "published"
-                            ? "Unpublish"
-                            : "Publish"}
-                        </button>
-                      </div>
-                    </article>
-                  ),
+                        <div className="agent-card-footer">
+                          <div className="agent-modes">
+                            {agent.chat_enabled && <span>Chat</span>}
+                            {agent.voice_enabled && <span>Voice</span>}
+                            {!agent.chat_enabled && !agent.voice_enabled && (
+                              <span>No modes enabled</span>
+                            )}
+                          </div>
+                          <span className="agent-date">
+                            {new Date(agent.created_at).toLocaleDateString()}
+                          </span>
+                        </div>
+                        <div className="agent-actions">
+                          <button
+                            className="secondary-button"
+                            onClick={() => handleManageAgent(agent)}
+                          >
+                            Manage
+                          </button>
+
+                          <button
+                            className="secondary-button"
+                            onClick={() => handleCopyChatLink(agent)}
+                            disabled={agent.status !== "published"}
+                            title={
+                              agent.status !== "published"
+                                ? "Publish this agent before sharing"
+                                : "Copy public chat link"
+                            }
+                          >
+                            ↗ Copy link
+                          </button>
+
+                          <button
+                            className="primary-button"
+                            onClick={() => handleTogglePublish(agent)}
+                            disabled={updatingAgent}
+                          >
+                            {agent.status === "published"
+                              ? "Unpublish"
+                              : "Publish"}
+                          </button>
+                        </div>
+                      </article>
+                    ))}
+                  </div>
                 )}
-              </div>
-            )}
-          </section>
+              </section>
+            </>
+          )}
 
           <footer className="page-footer">
             <span>Voxora</span>

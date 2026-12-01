@@ -6,16 +6,23 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.routes.agents import router as agents_router
 from app.routes.documents import router as documents_router
 from app.routes.public_chat import router as public_chat_router
-
+from app.routes.voice import router as voice_router
 app = FastAPI(title="Voxora API")
 
 app.include_router(documents_router)
 app.include_router(agents_router)
 app.include_router(public_chat_router)
+app.include_router(voice_router)
+
+
+origins = [
+    "http://localhost:5173",
+    "https://zpp9n1jr-5173.inc1.devtunnels.ms",
+]
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:5173"],
+    allow_origins=origins,
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
