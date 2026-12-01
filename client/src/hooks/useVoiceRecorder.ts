@@ -1,13 +1,7 @@
-
 import { useCallback, useRef, useState } from "react";
 import { transcribeAudio } from "../services/voice";
 
-type VoiceStatus =
-  | "idle"
-  | "recording"
-  | "transcribing"
-  | "done"
-  | "error";
+type VoiceStatus = "idle" | "recording" | "transcribing" | "done" | "error";
 
 const SILENCE_TIMEOUT = 1500;
 const MIN_SPEECH_DURATION = 500;
@@ -15,7 +9,15 @@ const MAX_RECORDING_DURATION = 60000;
 const NO_SPEECH_TIMEOUT = 10000;
 const VOLUME_THRESHOLD = 0.025;
 
-export function useVoiceRecorder() {
+interface UseVoiceRecorderProps {
+  onTranscriptionComplete: (text: string) => Promise<void>;
+  transcribe?: (audioBlob: Blob) => Promise<string>;
+}
+
+export function useVoiceRecorder({
+  onTranscriptionComplete,
+  transcribe,
+}: UseVoiceRecorderProps) {
   const [status, setStatus] = useState<VoiceStatus>("idle");
   const [transcript, setTranscript] = useState("");
   const [error, setError] = useState("");
@@ -54,10 +56,7 @@ export function useVoiceRecorder() {
 
     stoppedRef.current = true;
 
-    if (
-      recorderRef.current &&
-      recorderRef.current.state !== "inactive"
-    ) {
+    if (recorderRef.current && recorderRef.current.state !== "inactive") {
       recorderRef.current.stop();
     }
 
@@ -83,14 +82,13 @@ export function useVoiceRecorder() {
 
       streamRef.current = stream;
 
-      const mimeType = [
-        "audio/webm;codecs=opus",
-        "audio/webm",
-      ].find((type) => MediaRecorder.isTypeSupported(type));
+      const mimeType = ["audio/webm;codecs=opus", "audio/webm"].find((type) =>
+        MediaRecorder.isTypeSupported(type),
+      );
 
       const recorder = new MediaRecorder(
         stream,
-        mimeType ? { mimeType } : undefined
+        mimeType ? { mimeType } : undefined,
       );
 
       recorderRef.current = recorder;
@@ -123,15 +121,18 @@ export function useVoiceRecorder() {
         setStatus("transcribing");
 
         try {
-          const result = await transcribeAudio(audioBlob);
+          const transcription = transcribe
+            ? await transcribe(audioBlob)
+            : (await transcribeAudio(audioBlob)).transcription;
 
-          setTranscript(result.transcription);
+          setTranscript(transcription);
           setStatus("done");
+
+          // Automatically send transcript to the selected agent
+          await onTranscriptionComplete(transcription);
         } catch (err) {
           setError(
-            err instanceof Error
-              ? err.message
-              : "Transcription failed."
+            err instanceof Error ? err.message : "Transcription failed.",
           );
           setStatus("error");
         }
@@ -197,8 +198,7 @@ export function useVoiceRecorder() {
         const speechDuration =
           firstSpeechTimeRef.current !== null &&
           lastSpeechTimeRef.current !== null
-            ? lastSpeechTimeRef.current -
-              firstSpeechTimeRef.current
+            ? lastSpeechTimeRef.current - firstSpeechTimeRef.current
             : 0;
 
         // Automatically stop after sufficient silence
@@ -212,8 +212,7 @@ export function useVoiceRecorder() {
           return;
         }
 
-        animationRef.current =
-          requestAnimationFrame(monitorAudio);
+        animationRef.current = requestAnimationFrame(monitorAudio);
       };
 
       monitorAudio();
@@ -221,20 +220,15 @@ export function useVoiceRecorder() {
       cleanup();
 
       setError(
-        err instanceof Error
-          ? err.message
-          : "Unable to access microphone."
+        err instanceof Error ? err.message : "Unable to access microphone.",
       );
 
       setStatus("error");
     }
-  }, [cleanup, stopRecording]);
+  }, [cleanup, stopRecording, onTranscriptionComplete, transcribe]);
 
   const reset = useCallback(() => {
-    if (
-      recorderRef.current &&
-      recorderRef.current.state !== "inactive"
-    ) {
+    if (recorderRef.current && recorderRef.current.state !== "inactive") {
       stoppedRef.current = true;
       recorderRef.current.stop();
     }

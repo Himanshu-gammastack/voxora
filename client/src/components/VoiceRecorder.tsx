@@ -4,6 +4,7 @@ import { Mic } from "lucide-react";
 import { sendPublicMessage } from "../services/chat";
 import { useState } from "react";
 import { toast } from "react-toastify";
+import { playSpeech } from "../services/voice";
 
 interface VoiceAgent {
   id: string;
@@ -17,11 +18,51 @@ interface VoiceRecorderProps {
   selectedAgentId: string;
   onAgentChange: (id: string) => void;
 }
+
 export default function VoiceRecorder({
   agents,
   selectedAgentId,
   onAgentChange,
 }: VoiceRecorderProps) {
+
+  // 1. Find the selected agent
+  const selectedAgent = agents.find(
+    (agent) => agent.id === selectedAgentId
+  );
+
+  // 2. Your existing states
+  const [isAnswering, setIsAnswering] = useState(false);
+  const [isSpeaking, setIsSpeaking] = useState(false);
+  const [answer, setAnswer] = useState("");
+
+  // 3. Handle transcript automatically
+  const handleTranscript = async (text: string) => {
+    if (!selectedAgent?.public_id || !text.trim()) return;
+
+    try {
+      setIsAnswering(true);
+      setAnswer("");
+
+      const response = await sendPublicMessage(
+        selectedAgent.public_id,
+        text
+      );
+
+      setAnswer(response.answer);
+
+      setIsSpeaking(true);
+      await playSpeech(response.answer, "saanvi");
+
+    } catch (error) {
+      console.error("Voice agent error:", error);
+      toast.error("Unable to process your request.");
+    } finally {
+      setIsAnswering(false);
+      setIsSpeaking(false);
+    }
+  };
+
+  // 4. Initialize recording hook
   const {
     status,
     transcript,
@@ -30,38 +71,13 @@ export default function VoiceRecorder({
     startRecording,
     stopRecording,
     reset,
-  } = useVoiceRecorder();
-
-  const [answer, setAnswer] = useState("");
-  const [isAnswering, setIsAnswering] = useState(false);
-  const handleAskAgent = async () => {
-    if (!transcript || !selectedAgent?.public_id) return;
-
-    try {
-      setIsAnswering(true);
-      setAnswer("");
-
-      const response = await sendPublicMessage(
-        selectedAgent.public_id,
-        transcript,
-      );
-
-      setAnswer(response.answer);
-    } catch (error) {
-      console.error("Voice agent error:", error);
-      toast.error(
-        error instanceof Error
-          ? error.message
-          : "Unable to get an answer from the agent.",
-      );
-    } finally {
-      setIsAnswering(false);
-    }
-  };
+  } = useVoiceRecorder({
+    onTranscriptionComplete: handleTranscript,
+  });
 
   const isRecording = status === "recording";
   const isTranscribing = status === "transcribing";
-  const selectedAgent = agents.find((agent) => agent.id === selectedAgentId);
+
 
   const statusText = {
     idle: "Click the microphone to start",
@@ -165,15 +181,6 @@ export default function VoiceRecorder({
 
           <p>{transcript}</p>
         </div>
-      )}
-      {transcript && status === "done" && (
-        <button
-          className="voice-ask-button"
-          onClick={handleAskAgent}
-          disabled={isAnswering}
-        >
-          {isAnswering ? "Getting answer..." : "Ask Agent"}
-        </button>
       )}
 
       {answer && (

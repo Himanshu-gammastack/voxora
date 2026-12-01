@@ -3,6 +3,10 @@ from fastapi import APIRouter, UploadFile, File, Depends, HTTPException
 
 from app.services.auth import verify_supabase_token
 from app.services.stt_service import transcribe_audio
+from pydantic import BaseModel
+from fastapi.responses import Response
+from app.services.tts_service import generate_speech
+from fastapi.responses import StreamingResponse
 
 
 router = APIRouter(
@@ -62,3 +66,29 @@ async def transcribe(
         "language_code": result["language_code"],
         "language_probability": result["language_probability"],
     }
+
+class SpeechRequest(BaseModel):
+    text: str
+    voice: str = "saanvi"
+
+
+
+@router.post("/speak")
+async def speak(
+    request: SpeechRequest,
+    user: dict = Depends(verify_supabase_token),
+):
+    return StreamingResponse(
+        generate_speech(
+            text=request.text,
+            voice=request.voice,
+        ),
+        media_type="application/octet-stream",
+        headers={
+            "X-Audio-Format": "pcm16",
+            "X-Audio-Sample-Rate": "24000",
+            "X-Audio-Channels": "1",
+            "Cache-Control": "no-cache",
+            "X-Accel-Buffering": "no",
+        },
+    )
